@@ -90,6 +90,28 @@ static void parse_ckey(const uint8_t in[MQOM3_CKEY_SIZE], const uint8_t sk[MQOM3
 #endif
 }
 
+/* A pre-signature whose rnd is all-zero is never a valid one: this is what a
+ * consumed buffer looks like (crypto_sign_finalize() wipes the whole presig
+ * after use), as well as a zero-initialized buffer that was never prepared.
+ * Demasking it would use the fixed key-wide mask XOF(sk || 0^256), so that
+ * every such call would reopen one and the same commitment under different
+ * challenges: in the correlated-tree variant, two such openings reveal delta,
+ * i.e. the first lambda bits of the secret x. Sign_Prepare() and
+ * Sign_Finalize() therefore both refuse an all-zero rnd, which a uniformly
+ * random rnd is with probability 2^-256 only.
+ * NOTE: rnd is stored in the clear in the presig, and the OR accumulation has
+ * no early exit anyway. */
+static inline int presig_rnd_is_zero(const uint8_t rnd[MQOM3_PARAM_PRESIGN_RND_SIZE]) {
+	uint32_t i;
+	uint8_t acc = 0;
+
+	for (i = 0; i < MQOM3_PARAM_PRESIGN_RND_SIZE; i++) {
+		acc |= rnd[i];
+	}
+
+	return (acc == 0);
+}
+
 int Sign_Prepare(const uint8_t sk[MQOM3_SK_SIZE], const uint8_t salt[MQOM3_PARAM_SALT_SIZE], const uint8_t mseed[MQOM3_PARAM_SEED_SIZE], const uint8_t mask_rnd[MQOM3_PARAM_PRESIGN_RND_SIZE], uint8_t presig[MQOM3_PRESIG_SIZE]) {
 	int ret = -1;
 	uint32_t i;
@@ -125,6 +147,13 @@ int Sign_Prepare(const uint8_t sk[MQOM3_SK_SIZE], const uint8_t salt[MQOM3_PARAM
 	field_ext_elt (*x0)[FIELD_EXT_PACKING(MQOM3_PARAM_MQ_N)] = x0_xof_workspace.x0;
 	xof_context *xof_ctx = &x0_xof_workspace.xof_ctx;
 	int xof_ctx_active = 0;
+
+	/* Refuse an all-zero mask_rnd (e.g. from a stuck RNG): Sign_Finalize()
+	 * would reject the resulting presig anyway, see presig_rnd_is_zero() */
+	if (presig_rnd_is_zero(mask_rnd)) {
+		ret = -1;
+		goto err;
+	}
 
 	const uint8_t *pk = &sk[0];
 	field_base_parse(&sk[(2 * MQOM3_PARAM_SEED_SIZE) + BYTE_SIZE_FIELD_EXT(MQOM3_PARAM_MQ_M / MQOM3_PARAM_MU)], MQOM3_PARAM_MQ_N, x);
@@ -258,6 +287,13 @@ int Sign_Finalize(const uint8_t sk[MQOM3_SK_SIZE], const uint8_t *msg, unsigned 
 	blc_key_compact_t *key = &key_buf;
 	uint8_t data[MQOM3_PRESIG_DATA_SIZE];
 	uint8_t mask[MQOM3_PRESIG_DATA_SIZE];
+
+	/* Fail closed on a consumed or never prepared pre-signature (all-zero
+	 * rnd) instead of demasking it, see presig_rnd_is_zero() */
+	if (presig_rnd_is_zero(&presig[0])) {
+		ret = -1;
+		goto err;
+	}
 
 	/* De-mask the pre-signature into a plaintext scratch buffer */
 	{
@@ -424,7 +460,9 @@ int crypto_sign_finalize(uint8_t sig[MQOM3_SIG_SIZE], unsigned long long *siglen
 	if (siglen != NULL) {
 		*siglen = (ret == 0) ? (unsigned long long) MQOM3_SIG_SIZE : 0;
 	}
-	/* NOTE: cleanse the presig to enforce one-use only */
+	/* NOTE: cleanse the presig to enforce one-use only (the all-zero rnd left
+	 * behind is rejected by any later Sign_Finalize(), see
+	 * presig_rnd_is_zero()) */
 	mqom_cleanse(presig, MQOM3_PRESIG_SIZE);
 	return ret;
 }

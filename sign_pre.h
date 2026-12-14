@@ -127,8 +127,13 @@ int Sign_Finalize(const uint8_t sk[MQOM3_SK_SIZE], const uint8_t *msg, unsigned 
  *
  * Point 2 (presig single-use) is only partly addressed: crypto_sign_finalize()
  * wipes its presig argument in place after use, on both the success and the
- * failure path, so calling it again with that same buffer processes
- * zeroed-out data instead of silently reopening the commitment. This is
+ * failure path, and Sign_Finalize() rejects (returns -1, *siglen = 0 through
+ * crypto_sign_finalize()) any presig whose rnd is all-zero. Calling it again
+ * with that same buffer, or with a zero-filled buffer that was never
+ * prepared, thus fails closed instead of demasking it with the fixed
+ * key-wide mask XOF(sk || 0^256), which would reopen one and the same
+ * commitment on every such call. For the same reason, Sign_Prepare() refuses
+ * an all-zero mask_rnd. This is
  * defense-in-depth against the common accidental bug (forgetting a presig
  * was already consumed); it does NOT make presig single-use in general - a
  * caller who copied presig before this call (persisted it, sent it
