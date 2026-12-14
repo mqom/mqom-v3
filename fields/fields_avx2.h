@@ -679,9 +679,7 @@ static inline uint8_t gf256_gf2_vect_mult_avx2(const uint8_t *a_gf256, const uin
  *  in a vector in GF(256)
  */
 static inline void gf2_gf256_mat_mult_avx2(const uint8_t *A, const uint8_t *X, uint8_t *Y, uint32_t n, matrix_type mtype) {
-	/* NOTE: XXX: we force a REG here as it allows for better performance */
-	(void)mtype;
-	GF2_GF256_MAT_MULT(A, X, Y, n, REG, gf2_gf256_vect_mult_avx2);
+	GF2_GF256_MAT_MULT(A, X, Y, n, mtype, gf2_gf256_vect_mult_avx2);
 }
 
 /*
@@ -689,9 +687,7 @@ static inline void gf2_gf256_mat_mult_avx2(const uint8_t *A, const uint8_t *X, u
  *  in a vector in GF(256)
  */
 static inline void gf256_gf2_mat_mult_avx2(const uint8_t *A, const uint8_t *X, uint8_t *Y, uint32_t n, matrix_type mtype) {
-	/* NOTE: XXX: we force a REG here as it allows for better performance */
-	(void)mtype;
-	GF256_GF2_MAT_MULT(A, X, Y, n, REG, gf256_gf2_vect_mult_avx2);
+	GF256_GF2_MAT_MULT(A, X, Y, n, mtype, gf256_gf2_vect_mult_avx2);
 }
 
 /* GF(256) matrix transposition */

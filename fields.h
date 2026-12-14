@@ -182,7 +182,28 @@ static const char fields_conf[] = "Fields ARM NEON implementation (ARMv7)";
 #define _field_ext_base_mat_mult concat5(FIELD_EXT_PREFIX, _, FIELD_BASE_PREFIX, _mat_mult_, FIELD_IMPLEMENTATION_SUFFIX)
 
 
-/* Public API */
+/* Public API
+ *
+ * XXX: NOTE: aliasing contract. A vector output may be the very same buffer as
+ * a vector input of the same type, and MQOM3 relies on it (accumulations such
+ * as field_ext_vect_add(acc, x, acc, len), and in-place scalings
+ * field_ext_constant_vect_mult(a, v, v, len) in the BLC):
+ *   - field_base_vect_add() and field_ext_vect_add(): c may be a, b or both;
+ *   - field_ext_constant_vect_mult() and field_base_ext_constant_vect_mult():
+ *     c may be b.
+ * A backend must thus read each block of its inputs before it writes the same
+ * block of its output. Partially overlapping buffers are never allowed, and the
+ * outputs of field_ext_base_constant_vect_mult(),
+ * field_ext_vect_mult_multiple_public(), field_ext_mat_mult() and
+ * field_ext_base_mat_mult() must not overlap any of their inputs.
+ *
+ * XXX: NOTE: matrix types. In the products Y = A * X, A is a row-major n x n
+ * matrix. For TRI_INF (resp. TRI_SUP), A is meant to be zero above (resp.
+ * below) its diagonal: a backend may skip these entries but does not have to
+ * (the products of an extension field matrix with a base field vector compute
+ * TRI_SUP as REG), so A must hold zeros there for Y to be the triangular
+ * product. Whatever A holds, all the backends give the same Y as fields_ref.h.
+ */
 static inline field_ext_elt field_ext_mult(field_ext_elt a, field_ext_elt b) {
 	return _field_ext_mult(a, b);
 }
