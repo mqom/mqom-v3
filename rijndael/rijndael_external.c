@@ -23,6 +23,35 @@
  * writes before it has finished reading, so an implementation that needs the
  * flag and is built without it produces wrong ciphertexts silently. */
 
+/* CONTRACT ON CONTEXT LIFECYCLE
+ *
+ * A context is { void *opaque; } (x2/x4/x8 contexts are arrays of them). A
+ * key schedule does not fit in a pointer, so a backend typically allocates it
+ * on the first key schedule and keeps it behind opaque. MQOM3 guarantees the
+ * following, and the backend must handle every case:
+ *
+ * 1. Every context starts zeroed (opaque == NULL) before its first key
+ *    schedule. RIJNDAEL_EXTERNAL forces USE_ENC_CTX_CLEANSING for that (see
+ *    common.h).
+ * 2. A *_setkey_enc* routine may be called on a live context, i.e. one that
+ *    already holds a key schedule, with no clean in between: the backend must
+ *    then reuse or release its previous state.
+ * 3. The integrator provides enc_clean_ctx*() and enc_uninit_ctx*() (see
+ *    enc.h): there is no default for them under RIJNDAEL_EXTERNAL.
+ *    enc_clean_ctx*() releases the state. It must accept a context that was
+ *    never keyed (still zeroed), as an error path may clean a context that it
+ *    declared but did not key yet, and must leave the context zeroed, so that
+ *    a later key schedule or clean of the same context is valid.
+ * 4. MQOM3 may copy a context by plain struct assignment (the SeedExpand key
+ *    schedule cache does): the copies then share the same state. MQOM3 cleans
+ *    only one of them, and calls enc_uninit_ctx*() on the others before
+ *    keying them again. enc_uninit_ctx*() must thus only forget the state
+ *    (opaque = NULL), without releasing it. As a consequence, a backend must
+ *    not depend on the address of a context.
+ *
+ * Since key schedules are derived from secret seeds, a backend should also
+ * erase its state before releasing it. */
+
 #ifdef PANIC
 #undef PANIC
 #endif

@@ -68,6 +68,21 @@
 #define USE_ENC_CTX_CLEANSING
 #endif
 
+/* XXX: NOTE: the same holds for an external Rijndael backend. Under
+ * RIJNDAEL_EXTERNAL, enc.h always routes enc_clean_ctx*() to the integrator's
+ * functions, and the backend may keep allocated state behind the opaque
+ * pointer of its contexts (a key schedule does not fit in a pointer). Both
+ * need every context to start zeroed, which DECL_VAR() only does under
+ * USE_ENC_CTX_CLEANSING: without it, the first key schedule and the first
+ * clean of each context receive stack residue as opaque pointer. Under
+ * RIJNDAEL_EXTERNAL, USE_ENC_CTX_CLEANSING has no other effect, so this
+ * changes nothing for a build that already sets USE_ENC_CTX_CLEANSING=1, nor
+ * for the in-tree backends. See rijndael/rijndael_external.c for the context
+ * lifecycle contract. */
+#if defined(RIJNDAEL_EXTERNAL) && !defined(USE_ENC_CTX_CLEANSING)
+#define USE_ENC_CTX_CLEANSING
+#endif
+
 #if defined(USE_ENC_CTX_CLEANSING)
 #define DECL_VAR(x) x = { 0 }
 #else

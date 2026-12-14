@@ -10,6 +10,11 @@
  * RIJNDAEL_NO_INPUTS_ALIASING=1. See rijndael_external.c for the full
  * contract. */
 
+/* Context lifecycle: every context starts zeroed (opaque == NULL), may be
+ * re-keyed while live, and is released through the enc_clean_ctx*() and
+ * enc_uninit_ctx*() functions that the integrator provides (see enc.h). See
+ * rijndael_external.c for the full contract. */
+
 /* Deal with namespacing */
 #define aes128_external_setkey_enc MQOM_NAMESPACE(aes128_external_setkey_enc)
 #define aes256_external_setkey_enc MQOM_NAMESPACE(aes256_external_setkey_enc)
