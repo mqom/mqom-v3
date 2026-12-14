@@ -182,7 +182,8 @@ int crypto_sign_keypair(unsigned char *pk, unsigned char *sk) {
 err:
 	if (ret) {
 		memset(pk, 0, MQOM3_PK_SIZE);
-		memset(sk, 0, MQOM3_SK_SIZE);
+		/* The secret key may be partially written: erase it */
+		mqom_cleanse(sk, MQOM3_SK_SIZE);
 	}
 	mqom_cleanse(seed_x, sizeof(seed_x));
 	mqom_cleanse(mseed_eq, sizeof(mseed_eq));
