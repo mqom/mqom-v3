@@ -265,7 +265,14 @@ compile-time error (`rijndael/rijndael.h`). Selecting none lets `rijndael/rijnda
 auto-detect, with priority VAES > AES-NI > ARM AES > bitslice:
 * `RIJNDAEL_BITSLICE=1` - portable constant-time bitsliced implementation (default on
   non-x86/non-ARM platforms); adapted from [BearSSL](https://bearssl.org/constanttime.html);
-* `RIJNDAEL_TABLE=1` - table-based implementation, faster but not constant-time;
+* `RIJNDAEL_TABLE=1` - table-based implementation, faster but not constant-time; as the private
+  backend it encrypts the secret seeds (the keys are public) with tables indexed by secret data,
+  so it is only constant time on embedded platforms with constant-time accesses to the SRAM (no
+  cache nor prefetcher) and the tables in SRAM (`RIJNDAEL_TABLE_FORCE_IN_FLASH=1` moves the C
+  tables to flash, whose accesses are not). It thus refuses to compile unless
+  `NON_CONSTANT_TIME_LUT=1` is also set (see below), and then always emits a `#warning`. The
+  public path may use the same tables whatever the backend: it only processes public data and is
+  not concerned;
 * `RIJNDAEL_CONSTANT_TIME_REF=1` - constant-time flavour of the portable reference
   implementation (`rijndael/rijndael_ref.c`); correct and side-channel-conservative, but the
   slowest of the backends - meant as a readable baseline rather than a deployment choice;
@@ -301,6 +308,14 @@ they combine with whichever backend is active:
   with a CRYP engine). Orthogonal to the backend choice: it changes symbol binding, not which
   implementation is compiled in - unlike `RIJNDAEL_EXTERNAL`, which compiles none.
 
+**Non-constant-time tables:**
+* `NON_CONSTANT_TIME_LUT=1` - explicitly accepts the table-based implementations that are not
+  constant time on secret data (`RIJNDAEL_TABLE`, and `USE_GF256_TABLE_MULT` or
+  `USE_GF256_TABLE_LOG_EXP` with `FIELDS_REF`): they refuse to compile without it, and always
+  emit a `#warning` with it (the GF(256) one in every translation unit that includes `fields.h`). With `WERROR=1`, the Makefile keeps this `#warning` a warning
+  (`-Wno-error=cpp`, or `-Wno-error=#warnings` with clang); a `-Werror` passed by other means
+  needs the same exception.
+
 **GF(256) multiplication tuning:**
 * `NO_FIELDS_REF_SWAR_OPT=1` - disable the SWAR (SIMD Within A Register) optimization in the
   portable `FIELDS_REF` path; SWAR packs 4 GF(256) multiplications into one 32-bit word
@@ -311,6 +326,14 @@ they combine with whichever backend is active:
   above);
 * `GF256_MULT_TABLE_SRAM=1` - place the large multiplication table in SRAM instead of flash
   (constant cache behavior; only meaningful with `USE_GF256_TABLE_MULT=1`).
+
+The two table options only apply to `FIELDS_REF`: the SIMD backends keep their constant-time
+scalar multiplication whatever they are set to. Their tables are indexed by secret data in key
+generation and signing, so they are not constant time in general; they are on embedded platforms
+with constant-time accesses to the SRAM (no cache nor prefetcher) when the tables are in SRAM -
+where the log/exp ones are placed by default, and the 65 kB one with `GF256_MULT_TABLE_SRAM=1`.
+They thus refuse to compile unless `NON_CONSTANT_TIME_LUT=1` is also set (see above), and then
+always emit a `#warning`.
 
 **Field arithmetic** (selected automatically, can be forced):
 * `FIELDS_REF=1` - portable C reference (fallback when no SIMD is detected);

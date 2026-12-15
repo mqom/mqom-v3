@@ -3,6 +3,25 @@
 #if !defined(RIJNDAEL_AES_NI) || defined(RIJNDAEL_TABLE)
 #include "rijndael_table.h"
 
+/* XXX: NOTE: with RIJNDAEL_TABLE, this table implementation is the private
+ * Rijndael backend: it encrypts the secret seeds (the keys are the public
+ * tweaked salts), and its T-tables and S-box are indexed by the cipher state.
+ * It is thus only constant time where table lookups are, e.g. on an embedded
+ * platform with constant time accesses to the SRAM (no cache nor prefetcher)
+ * and the tables in SRAM. We refuse to build it unless NON_CONSTANT_TIME_LUT
+ * explicitly accepts this, and we always warn when it is built.
+ * Otherwise, this file may still be compiled for the public path (the *_pub_*
+ * primitives), which only processes public data and is not concerned. */
+#if defined(RIJNDAEL_TABLE)
+#if !defined(NON_CONSTANT_TIME_LUT)
+#error "RIJNDAEL_TABLE: the private Rijndael backend indexes tables with secret data and is not constant time unless table lookups are on the target; define NON_CONSTANT_TIME_LUT (make NON_CONSTANT_TIME_LUT=1) to build it anyway"
+#elif defined(_MSC_VER)
+#pragma message("warning: RIJNDAEL_TABLE with NON_CONSTANT_TIME_LUT: the private Rijndael backend is NOT constant time unless table lookups are on the target")
+#else
+#warning "RIJNDAEL_TABLE with NON_CONSTANT_TIME_LUT: the private Rijndael backend is NOT constant time unless table lookups are on the target"
+#endif
+#endif
+
 #if defined(__GNUC__) && (__GNUC__ >= 11)
 /* XXX: in case of gcc, remove the following 'Werror' as they
  * will trigger false positives */

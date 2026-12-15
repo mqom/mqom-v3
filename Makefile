@@ -137,6 +137,14 @@ ifeq ($(RIJNDAEL_TABLE),1)
   # Table based optimized *non-constant time* Rijndael
   CFLAGS += -DRIJNDAEL_TABLE
 endif
+ifeq ($(NON_CONSTANT_TIME_LUT),1)
+  # Explicitly accept the table based *non-constant time* implementations when
+  # they process secret data: RIJNDAEL_TABLE refuses to compile without it, and
+  # always emits a #warning with it (see rijndael/rijndael_table.c); so do
+  # USE_GF256_TABLE_MULT and USE_GF256_TABLE_LOG_EXP with FIELDS_REF (see
+  # fields/fields_ref.h)
+  CFLAGS += -DNON_CONSTANT_TIME_LUT
+endif
 ifeq ($(RIJNDAEL_AES_NI),1)
   # AES-NI (requires support on the x86 platform) constant time Rijndael
   CFLAGS += -DRIJNDAEL_AES_NI
@@ -248,6 +256,7 @@ ifeq ($(FIELDS_NEON),1)
 endif
 ifeq ($(USE_GF256_TABLE_MULT),1)
   # Use non-constant time GF(256) 65 kB table (in flash/ROM) multiplication
+  # (FIELDS_REF only, and requires NON_CONSTANT_TIME_LUT=1)
   CFLAGS += -DUSE_GF256_TABLE_MULT
   ifeq ($(GF256_MULT_TABLE_SRAM),1)
     # Large multiplication table forced to be in SRAM instead of flash/ROM
@@ -257,6 +266,7 @@ endif
 ifeq ($(USE_GF256_TABLE_LOG_EXP),1)
   # Use log/exp tables in SRAM for GF(256) multiplication: should be constant
   # time on platforms with no cache to SRAM
+  # (FIELDS_REF only, and requires NON_CONSTANT_TIME_LUT=1)
   CFLAGS += -DUSE_GF256_TABLE_LOG_EXP
 endif
 ifeq ($(NO_FIELDS_REF_SWAR_OPT),1)
@@ -714,6 +724,14 @@ endif
 ifeq ($(WERROR), 1)
   # Sometimes "-Werror" might be too much, we only use it when asked to
   CFLAGS += -Werror
+  ifeq ($(NON_CONSTANT_TIME_LUT),1)
+    # The #warning of the accepted non-constant time tables must stay a warning
+    ifneq ($(CLANG),)
+      CFLAGS += -Wno-error=\#warnings
+    else
+      CFLAGS += -Wno-error=cpp
+    endif
+  endif
 endif
 ifneq ($(PARAM_SECURITY),)
   # Adjust the security parameters as asked to

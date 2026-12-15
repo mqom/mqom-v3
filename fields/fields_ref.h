@@ -134,15 +134,38 @@ static inline uint8_t gf256_lane_fold_x4(uint32_t v) {
 #error "USE_GF256_TABLE_MULT and USE_GF256_TABLE_LOG_EXP are mutually exclusive (and differ in constant-timeness): pick one"
 #endif
 
-#if defined(USE_GF256_TABLE_MULT)
+/* XXX: NOTE: the GF(256) table options below only apply to FIELDS_REF. The SIMD
+ * backends (fields_avx2.h, fields_avx512.h, fields_arm_neon.h) also include this
+ * file, for their scalar multiplications: they keep the constant time circuit
+ * whatever the options, so that the tables are only ever compiled where they are
+ * documented and meant to be used.
+ * With FIELDS_REF, the tables are indexed by the operands, which are secret in
+ * key generation and signing: they are only constant time where table lookups
+ * are, e.g. on an embedded platform with constant time accesses to the SRAM (no
+ * cache nor prefetcher) and the tables in SRAM. We refuse to build them unless
+ * NON_CONSTANT_TIME_LUT explicitly accepts this, and we always warn when they
+ * are built (once per translation unit including this file). */
+#if defined(FIELDS_REF) && (defined(USE_GF256_TABLE_MULT) || defined(USE_GF256_TABLE_LOG_EXP))
+#if !defined(NON_CONSTANT_TIME_LUT)
+#error "USE_GF256_TABLE_MULT/USE_GF256_TABLE_LOG_EXP: the FIELDS_REF GF(256) multiplication indexes tables with secret data and is not constant time unless table lookups are on the target; define NON_CONSTANT_TIME_LUT (make NON_CONSTANT_TIME_LUT=1) to build it anyway"
+#elif defined(_MSC_VER)
+#pragma message("warning: USE_GF256_TABLE_MULT/USE_GF256_TABLE_LOG_EXP with NON_CONSTANT_TIME_LUT: the FIELDS_REF GF(256) multiplication is NOT constant time unless table lookups are on the target")
+#else
+#warning "USE_GF256_TABLE_MULT/USE_GF256_TABLE_LOG_EXP with NON_CONSTANT_TIME_LUT: the FIELDS_REF GF(256) multiplication is NOT constant time unless table lookups are on the target"
+#endif
+#endif
+
+#if defined(USE_GF256_TABLE_MULT) && defined(FIELDS_REF)
 /* If we are asked to, we use the 65 kB multiplication table */
 #include "gf256_mult_table.h"
 static inline uint8_t gf256_mult_ref(uint8_t x, uint8_t y) {
 	return gf256_mult_table[((uint16_t)y << 8) | x];
 }
-#elif defined(USE_GF256_TABLE_LOG_EXP)
+#elif defined(USE_GF256_TABLE_LOG_EXP) && defined(FIELDS_REF)
 /* If we are asked to, we use the log/exp tables, we use three 256 bytes tables in SRAM to be constant time
- * XXX: to be in SRAM in embedded systems, we do not use the 'const' keyword hereafter on purpose */
+ * XXX: to be in SRAM in embedded systems, we do not use the 'const' keyword hereafter on purpose
+ * NOTE: the tables are 'const' again: the EMBEDDED_SRAM section attribute is what places them in
+ * SRAM (the embedded linker scripts load the .embedded_sram_tables section in RAM) */
 /* The 'exp' table of Rijndael GF(256), doubled on 512 bytes to avoid a modular reduction mod 255 */
 __attribute__((weak)) EMBEDDED_SRAM const uint8_t rijndael_exp[] = {
 	0x01, 0x03, 0x05, 0x0f, 0x11, 0x33, 0x55, 0xff, 0x1a, 0x2e, 0x72, 0x96, 0xa1, 0xf8,
