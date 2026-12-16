@@ -139,13 +139,21 @@ err:
 	return ret;
 }
 
+/* Alignment of the context, which may exceed the one of malloc() (see
+ * stream_verify_ctx_alloc() in verify_stream.h) */
+typedef struct {
+	char c;
+	OT_stream_verify_ctx_t ctx;
+} OT_stream_verify_ctx_align_probe;
+#define OT_STREAM_VERIFY_CTX_ALIGN STREAM_VERIFY_CTX_ALIGNOF(OT_stream_verify_ctx_align_probe)
+
 OT_stream_verify_ctx_t *OT_StreamedVerify_Init(const uint8_t pk[MQOM3_PK_SIZE]) {
 	OT_stream_verify_ctx_t *ctx;
 
 	if (pk == NULL) {
 		return NULL;
 	}
-	ctx = mqom_malloc(sizeof(OT_stream_verify_ctx_t));
+	ctx = (OT_stream_verify_ctx_t*)stream_verify_ctx_alloc(sizeof(OT_stream_verify_ctx_t), OT_STREAM_VERIFY_CTX_ALIGN);
 	if (ctx == NULL) {
 		return NULL;
 	}
@@ -153,7 +161,7 @@ OT_stream_verify_ctx_t *OT_StreamedVerify_Init(const uint8_t pk[MQOM3_PK_SIZE]) 
 
 	ctx->prefix_buf = mqom_malloc((size_t)STREAM_VERIFY_OT_PREFIX_SIZE);
 	if (ctx->prefix_buf == NULL) {
-		mqom_free(ctx, sizeof(*ctx));
+		stream_verify_ctx_free(ctx, sizeof(*ctx), OT_STREAM_VERIFY_CTX_ALIGN);
 		return NULL;
 	}
 
@@ -306,7 +314,7 @@ void OT_StreamedVerify_Clean(OT_stream_verify_ctx_t *ctx) {
 		mqom_free(ctx->prefix_buf, STREAM_VERIFY_OT_PREFIX_SIZE);
 	}
 	mqom_cleanse(ctx, sizeof(*ctx));
-	mqom_free(ctx, sizeof(*ctx));
+	stream_verify_ctx_free(ctx, sizeof(*ctx), OT_STREAM_VERIFY_CTX_ALIGN);
 }
 
 #else /* MQOM3_VARIANT_GUARD: CT build, nothing to compile here */

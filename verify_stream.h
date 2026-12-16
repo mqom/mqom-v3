@@ -47,6 +47,64 @@
  * leaves the XOF states and accumulators it holds in memory.
  * Clean(NULL) is a no-op; Clean() on an already-cleaned pointer is a double free. */
 
+/* Heap allocation of the contexts. They embed xof contexts, whose Keccak state
+ * may be over-aligned (64 bytes with the AVX-512 backend), beyond what malloc()
+ * guarantees (16 bytes on x86-64 glibc): a misaligned context is undefined
+ * behaviour, and the compiler may then emit aligned vector accesses to it that
+ * fault on a public header.
+ * When the alignment of a context does not exceed STREAM_VERIFY_MALLOC_ALIGN,
+ * which malloc() is assumed to provide on every platform, this is plain
+ * mqom_malloc() (the case of every backend but AVX-512). Otherwise the block is
+ * over-allocated by that alignment with mqom_malloc(), so that it is still
+ * tracked by the allocation probe and cleansed by OQS_MEM_secure_free() with
+ * libOQS, and the offset back to its start is stored in the byte just before
+ * the context.
+ * The alignment is computed without C11 _Alignof (see COMPILE_ASSERT in
+ * common.h), as the offset of the context after a char in a probe structure
+ * (STREAM_VERIFY_CTX_ALIGNOF below). stream_verify_ctx_free() must be given the
+ * size and alignment given to stream_verify_ctx_alloc(). */
+#include <stddef.h>
+#define STREAM_VERIFY_MALLOC_ALIGN 8
+#define STREAM_VERIFY_CTX_ALIGNOF(probe_type) offsetof(probe_type, ctx)
+
+static inline void *stream_verify_ctx_alloc(size_t size, size_t align) {
+	uint8_t *raw, *ptr;
+
+	if (align <= STREAM_VERIFY_MALLOC_ALIGN) {
+		return mqom_malloc(size);
+	}
+	/* align is the alignment of a type, hence a power of two, and the offset
+	 * stored before the context must fit in a byte */
+	if ((align > 128) || (size > (SIZE_MAX - align))) {
+		return NULL;
+	}
+	raw = (uint8_t*)mqom_malloc(size + align);
+	if (raw == NULL) {
+		return NULL;
+	}
+	/* First multiple of align strictly after raw: offset in [1, align] */
+	ptr = raw + (align - ((uintptr_t)raw & (align - 1)));
+	ptr[-1] = (uint8_t)(ptr - raw);
+
+	return (void*)ptr;
+}
+
+static inline void stream_verify_ctx_free(void *ctx, size_t size, size_t align) {
+	uint8_t *ptr = (uint8_t*)ctx;
+
+	/* Unused when mqom_free() ignores the size */
+	(void)size;
+	if (align <= STREAM_VERIFY_MALLOC_ALIGN) {
+		mqom_free(ctx, size);
+		return;
+	}
+	if (ptr != NULL) {
+		mqom_free((void*)(ptr - ptr[-1]), size + align);
+	}
+
+	return;
+}
+
 #if MQOM3_PARAM_OT_VARIANT != 1
 
 /* === Correlated-Tree (CT) variant === */
