@@ -1362,6 +1362,15 @@ static inline void gf256to2_gf16_mat_mult_avx512(const uint16_t *A, const uint8_
 			}
 			/* Duplicate each lifted byte over its 16-bit lane */
 			xb = _mm512_permutex2var_epi8(xb, dup_msk, xb);
+#if defined(__clang__) && !defined(__apple_build_version__) && (__clang_major__ >= 21) && (__clang_major__ <= 23)
+			/* Works around an x86 backend hang of LLVM 21 to 23: this shuffle
+			 * followed by the xtime chain of gf256_precompute_multiples_avx512()
+			 * makes SelectionDAG legalization cycle forever (LLVM issue #224266,
+			 * fixed in LLVM 24 by commit f8de1a4, not backported to 23.x as of
+			 * 23.1.7). Measured: clang 16 to 20 are not affected. The empty asm
+			 * only hides xb from the DAG combines, at no cost. */
+			__asm__("" : "+v"(xb));
+#endif
 			gf256_precompute_multiples_avx512(xb, mul[b]);
 		}
 
