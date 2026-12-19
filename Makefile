@@ -1004,7 +1004,9 @@ endif
 
 ifeq ($(USE_SANITIZERS),1)
   ifeq ($(FIELDS_AVX512_EFFECTIVE),1)
-    ifeq ($(CLANG),1)
+    # NOTE: CLANG holds the "clang version" line of $(CC) -v (empty for GCC),
+    # not 1
+    ifneq ($(CLANG),)
       CFLAGS += -fsanitize-address-use-after-return=never
     else
       CFLAGS += --param asan-use-after-return=0
