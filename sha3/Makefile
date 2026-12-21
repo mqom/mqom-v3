@@ -125,8 +125,13 @@ OBJECTS=$(COMMON_OBJECTS) $(SPECIFIC_OBJECTS)
 # Probe usability, not mere presence: a hasher can be on PATH and still fail
 # (a stub, a broken install). Each candidate is run on a byte of input and
 # kept only if it actually produces output.
+# The fingerprint covers $(HEADERS_INCLUDE) on top of the flags: KECCAK_PLATFORM
+# selects the SnP headers that the common sponge objects (KeccakSponge.o and
+# friends) are compiled against, and two platforms can share the same CFLAGS
+# (opt64 and plain32, or aarch64 and opt64). With the flags alone, switching
+# between them would keep those objects built for the previous platform.
 FLAGS_HASHER := $(firstword $(foreach h,cksum md5sum sha1sum,$(if $(shell printf 'x' | $(h) 2>/dev/null),$(h))))
-CFLAGS_FINGERPRINT := $(if $(FLAGS_HASHER),$(shell printf '%s' '$(CC) $(CFLAGS)' | $(FLAGS_HASHER) 2>/dev/null | cut -d' ' -f1))
+CFLAGS_FINGERPRINT := $(if $(FLAGS_HASHER),$(shell printf '%s' '$(CC) $(CFLAGS) $(HEADERS_INCLUDE)' | $(FLAGS_HASHER) 2>/dev/null | cut -d' ' -f1))
 
 # The "$(OBJECTS): $(CFLAGS_STAMP)" dependency below is an explicit rule, and it
 # lands before "all:" in this file. Make picks its default goal from the first
@@ -162,7 +167,16 @@ endif
 all: $(SOURCES) $(SHA3LIB)
 
 
+# rm before ar: "ar r" replaces or adds members, it never removes them, and the
+# platform-specific object list changes with KECCAK_PLATFORM. Without the rm,
+# switching platform without a top-level "make clean" leaves the previous
+# platform's members in the archive next to the new ones - both defining
+# KeccakP1600times4_AddBytes and friends - so the link either fails on multiple
+# definitions or, worse, binds callers to the wrong Keccak state layout and
+# silently computes wrong hashes. The .build-flags stamp above rebuilds the
+# objects on a flag change but cannot purge a stale archive member.
 $(SHA3LIB): $(OBJECTS)
+	rm -f $@
 	$(AR) rcs $@ $^
 
 %.o : %.S
