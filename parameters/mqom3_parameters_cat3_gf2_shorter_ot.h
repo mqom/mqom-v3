@@ -63,7 +63,8 @@
 #define MQOM3_PARAM_W 5
 #endif
 
-/* Total grinding proof-of-work in bits: w_tot = -log2(p1*p2), where p1 is the
+/* Total grinding proof-of-work in bits: w_tot = 1 - log2(p1*p2) (the 1: each
+ * trial costs two AES calls), where p1 is the
  * AES truncation-check acceptance probability (from W above) and p2 is the
  * BLC_IsValidChallenge acceptance probability (=1 for CT; for OT, the chance
  * a random T_open-bounded co-path is valid - no closed form, empirically
