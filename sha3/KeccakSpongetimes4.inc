@@ -96,9 +96,16 @@ int SpongeAbsorb(SpongeInstance *instance, const unsigned char **data, size_t da
         }
         else {
             /* normal lane: using the message queue */
-            partialBlock = (unsigned int)(dataByteLen - i);
-            if (partialBlock+instance->byteIOIndex > rateInBytes)
-                partialBlock = rateInBytes-instance->byteIOIndex;
+            /* NOTE: compare in size_t before truncating to unsigned int, as
+             * the upstream XKCP fix of CVE-2022-37454: with 4 GiB or more
+             * left, (unsigned int)(dataByteLen - i) wraps and defeats the
+             * bound check (overflow of the state, or no progress at all) */
+            if ((dataByteLen - i) > (size_t)(rateInBytes - instance->byteIOIndex)) {
+                partialBlock = rateInBytes - instance->byteIOIndex;
+            }
+            else {
+                partialBlock = (unsigned int)(dataByteLen - i);
+            }
             i += partialBlock;
 
             for(unsigned int instanceIndex = 0; instanceIndex < 4; instanceIndex++) {
@@ -179,9 +186,16 @@ int SpongeSqueeze(SpongeInstance *instance, unsigned char **data, size_t dataByt
                 PlSnP_Permute(instance->state);
                 instance->byteIOIndex = 0;
             }
-            partialBlock = (unsigned int)(dataByteLen - i);
-            if (partialBlock+instance->byteIOIndex > rateInBytes)
-                partialBlock = rateInBytes-instance->byteIOIndex;
+            /* NOTE: compare in size_t before truncating to unsigned int, as
+             * the upstream XKCP fix of CVE-2022-37454: with 4 GiB or more
+             * left, (unsigned int)(dataByteLen - i) wraps and defeats the
+             * bound check (overflow of the state, or no progress at all) */
+            if ((dataByteLen - i) > (size_t)(rateInBytes - instance->byteIOIndex)) {
+                partialBlock = rateInBytes - instance->byteIOIndex;
+            }
+            else {
+                partialBlock = (unsigned int)(dataByteLen - i);
+            }
             i += partialBlock;
 
             for(unsigned int instanceIndex = 0; instanceIndex < 4; instanceIndex++) {
