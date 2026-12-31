@@ -109,6 +109,8 @@ int LargeGGMTree_ExpandPath_dfs(const uint8_t salt[MQOM3_PARAM_SALT_SIZE], const
 			} else {
 				/* Reveal. */
 				if (path_len >= MQOM3_PARAM_LARGE_GGM_T_OPEN) {
+					/* ret may already be 0 here (key schedule, SeedDerive): fail closed */
+					ret = -1;
 					goto err;
 				}
 				memcpy(path + (path_len * MQOM3_PARAM_SEED_SIZE), seed, MQOM3_PARAM_SEED_SIZE);
@@ -207,6 +209,8 @@ int LargeGGMTree_PartiallyExpand_dfs(const uint8_t salt[MQOM3_PARAM_SALT_SIZE], 
 				 * the opening, i.e. within the same allocation, so no sanitizer
 				 * would catch it. Same guard as GetNodeIndexesInPath. */
 				if(path_idx >= MQOM3_PARAM_LARGE_GGM_T_OPEN) {
+					/* ret may already be 0 here (key schedule, SeedDerive): fail closed */
+					ret = -1;
 					goto err;
 				}
 				memcpy(seed, path + (path_idx * MQOM3_PARAM_SEED_SIZE), MQOM3_PARAM_SEED_SIZE);
@@ -249,6 +253,11 @@ int LargeGGMTree_PartiallyExpand_dfs(const uint8_t salt[MQOM3_PARAM_SALT_SIZE], 
 				memset(lseed[FromLeafPosition(k)], 0, MQOM3_PARAM_SEED_SIZE);
 			}
 		}
+	}
+	/* The whole path must have been consumed, as in ExpandPath_dfs */
+	if(path_idx != MQOM3_PARAM_LARGE_GGM_T_OPEN) {
+		ret = -1;
+		goto err;
 	}
 	ret = 0;
 err:
