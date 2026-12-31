@@ -149,6 +149,9 @@ static inline uint8_t sbox(uint8_t s) {
         state[16 + 14] = sbox(s[10]);\
         state[16 + 15] = sbox(s[15]);\
     }\
+    /* s is a copy of the round state, which is key equivalent (the plaintext\
+     * is the secret, the key is public): erase it */\
+    rijndael_cleanse(s, sizeof(s));\
 } while(0);
 
 /* Optimized gmul for MixColumns constants: thanks to the mixcolumns constants,
@@ -204,6 +207,8 @@ static inline uint8_t gmul_mc(uint8_t x, uint8_t y) {
         state[16 + 14] = gmul_mc(s[16 + 14], 2) ^ gmul_mc(s[16 + 13], 1) ^ gmul_mc(s[16 + 12], 1) ^ gmul_mc(s[16 + 15], 3);\
         state[16 + 15] = gmul_mc(s[16 + 15], 2) ^ gmul_mc(s[16 + 14], 1) ^ gmul_mc(s[16 + 13], 1) ^ gmul_mc(s[16 + 12], 3);\
     }\
+    /* Same as in SUB_BYTES_SR: erase the copy of the round state */\
+    rijndael_cleanse(s, sizeof(s));\
 } while(0);
 
 #define ADD_RKEY(ctx, state, rkey) do { \
@@ -313,7 +318,10 @@ static inline void sched(uint8_t *in, uint8_t n) {
     memcpy(data_out, state, 4 * ctx->Nb);\
 \
     /* Clean stuff */\
-    memset(state, 0, sizeof(state));\
+    /* NOTE: not a plain memset, which the compiler removes as a dead store:\
+     * state ends with the raw ciphertext, from which the secret plaintext\
+     * is recovered with the public key */\
+    rijndael_cleanse(state, sizeof(state));\
 } while(0);
 
 /* ==== Public APIs ===== */

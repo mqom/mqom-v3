@@ -698,15 +698,18 @@ do {                              \
         PUT_UINT32_LE(X7, data_out, 28 );\
     }\
     /* Clean stuff */\
-    memset(&X0, 0, sizeof(X0)); memset(&X1, 0, sizeof(X1));\
-    memset(&X2, 0, sizeof(X2)); memset(&X3, 0, sizeof(X3));\
-    memset(&X4, 0, sizeof(X4)); memset(&X5, 0, sizeof(X5));\
-    memset(&X6, 0, sizeof(X6)); memset(&X7, 0, sizeof(X7));\
+    /* NOTE: not plain memsets, which the compiler removes as dead stores:\
+     * the round states are key equivalent (the plaintext is the secret,\
+     * the key is public) */\
+    rijndael_cleanse(&X0, sizeof(X0)); rijndael_cleanse(&X1, sizeof(X1));\
+    rijndael_cleanse(&X2, sizeof(X2)); rijndael_cleanse(&X3, sizeof(X3));\
+    rijndael_cleanse(&X4, sizeof(X4)); rijndael_cleanse(&X5, sizeof(X5));\
+    rijndael_cleanse(&X6, sizeof(X6)); rijndael_cleanse(&X7, sizeof(X7));\
     /* */\
-    memset(&Y0, 0, sizeof(Y0)); memset(&Y1, 0, sizeof(Y1));\
-    memset(&Y2, 0, sizeof(Y2)); memset(&Y3, 0, sizeof(Y3));\
-    memset(&Y4, 0, sizeof(Y4)); memset(&Y5, 0, sizeof(Y5));\
-    memset(&Y6, 0, sizeof(Y6)); memset(&Y7, 0, sizeof(Y7));\
+    rijndael_cleanse(&Y0, sizeof(Y0)); rijndael_cleanse(&Y1, sizeof(Y1));\
+    rijndael_cleanse(&Y2, sizeof(Y2)); rijndael_cleanse(&Y3, sizeof(Y3));\
+    rijndael_cleanse(&Y4, sizeof(Y4)); rijndael_cleanse(&Y5, sizeof(Y5));\
+    rijndael_cleanse(&Y6, sizeof(Y6)); rijndael_cleanse(&Y7, sizeof(Y7));\
 } while(0);
 
 /* ==== Public APIs ===== */
